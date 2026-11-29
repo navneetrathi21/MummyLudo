@@ -2,19 +2,32 @@
 
 All notable changes to this project will be recorded here.
 
-## [Unreleased — Hosted Game Chat Feature] - 2026-11-24
+## [0.2.10] - 2026-11-29
 ### Added
 - **Local Wi-Fi Room Chat**:
   - Implemented real-time zero-lag LAN socket chat protocol (`CHAT|...`) over local Wi-Fi / hotspot.
   - Added public room chat and private team-only channel routing (`All Players` vs `Team Only`).
-  - Added `ChatButtonWithBadge` on the active game screen with real-time unread message counter badge.
-  - Added non-intrusive `FloatingChatToast` that pops up above the board for 3.5 seconds on incoming messages and automatically dismisses.
-  - Added `ChatBottomSheet` slide-up modal with channel switching, color-coded player bubbles, quick 1-tap reaction chips (`🎲 Roll a 6!`, `😂 Haha`, `GG 👏`, `Oops! 🙈`, `🔥 Nice`, `Good luck! 🍀`), and full keyboard text input.
+  - Added `ChatButtonWithBadge` on the active game screen with unread message counter badge (ignoring self-sent messages).
+  - Added non-intrusive `FloatingChatToast` that pops up above the board for 3.5 seconds on incoming messages.
+  - Added `ChatBottomSheet` slide-up modal with channel switching, color-coded player bubbles, quick 1-tap reaction chips, and full keyboard text input.
   - Added embedded `LobbyChatSection` in both Host and Guest AOE2 lobbies to chat before starting the match.
-- **Testing & Quality Assurance**:
-  - Added `ChatComponentsTest` covering all chat UI elements with 100% pass rate.
-  - Added full end-to-end LAN socket chat tests in `NearbySessionTest` and ViewModel tests in `NearbyLobbyViewModelTest`.
-  - Maintained $\ge 95.45\%$ line coverage across all 22 source files (Codebase total: **98.72%** line coverage).
+- **Persistent Turn Dice Trail**:
+  - Tracked `turnDiceHistory` and `lastTurnColor` across extra rolls (6s, captures, arrows) and saved game state.
+  - Displayed used dice in a greyed tint of the rolling player's color, banked dice in white, and the active die in full player color until the next player rolls.
+- **4-Digit Room Code Discovery**:
+  - Added UDP broadcast discovery (`discoverHostViaUdp`) with TCP subnet scan fallback for fast joining by 4-digit room code.
+
+### Fixed
+- Fixed live chat list recomposition (`SnapshotStateList`) in both `ChatBottomSheet` and `LobbyChatSection`.
+- Fixed chat bottom sheet IME double-padding on phones (`WindowCompat.setDecorFitsSystemWindows(window, false)` + `adjustResize`) and tablet width/height constraints.
+- Moved guest lobby setup card inside the scrollable container so the soft keyboard never squeezes lobby chat.
+
+### Changed
+- Bumped application version to `versionCode = 12` and `versionName = "0.2.10"` in `app/build.gradle.kts` for Google Play Store upload.
+
+### Verification & Metrics
+- All 198 unit and Compose UI tests passing with 0 failures (100% pass rate).
+- Whole-app line coverage: **98.48%** (3,765 / 3,823 lines covered across all 22 source files).
 
 ## [0.2.9] - 2026-11-20
 ### Fixed

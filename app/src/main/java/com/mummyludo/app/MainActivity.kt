@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
 import com.mummyludo.app.game.*
 import com.mummyludo.app.nearby.*
 import com.google.zxing.integration.android.IntentIntegrator
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         hasLocationPermission = checkLocationPermission()
         refreshWifiName()
         appUpdateManager = appUpdateManagerOverride ?: AppUpdateManagerFactory.create(this)
@@ -80,7 +82,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MummyLudoTheme {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                     MummyLudoApp(
                         providedEngine = engine,
                         onOpenWifiSettings = { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) },

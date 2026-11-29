@@ -8,7 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -260,26 +263,35 @@ internal fun GameScreen(
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val turnDice = remember(state.turnDiceHistory, state.diceBank, state.roll) {
+                    resolveTurnDiceDisplay(state)
+                }
+                val trailColor = state.lastTurnColor ?: seat.color
                 if (state.completed) {
                     val winnerSeat = state.seats.firstOrNull { it.color == state.ranking.firstOrNull() }
                     val winText = if (winnerSeat?.team != null) "Team ${winnerSeat.team} wins!" else "${state.ranking.first().label} wins!"
                     Text(winText, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = colorOf(state.ranking.first()))
-                } else if (state.diceBank.isNotEmpty() || state.roll != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        state.diceBank.forEachIndexed { index, value ->
+                } else if (turnDice.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        turnDice.forEach { item ->
                             SmallDice(
-                                value = value,
-                                selected = false,
-                                enabled = seat.type == PlayerType.HUMAN && !state.awaitingRoll && state.roll == null && !moving,
-                                playerColor = seat.color,
+                                value = item.value,
+                                selected = item.status == TurnDieStatus.ACTIVE,
+                                used = item.status == TurnDieStatus.USED,
+                                enabled = item.status == TurnDieStatus.BANKED &&
+                                    seat.type == PlayerType.HUMAN && !state.awaitingRoll && state.roll == null && !moving,
+                                playerColor = trailColor,
                                 onClick = {
-                                    if (onNearbyAction != null) onNearbyAction(NearbyGameAction.SelectDie(index))
-                                    else onState(engine.selectDie(state, index))
+                                    if (item.bankIndex >= 0) {
+                                        if (onNearbyAction != null) onNearbyAction(NearbyGameAction.SelectDie(item.bankIndex))
+                                        else onState(engine.selectDie(state, item.bankIndex))
+                                    }
                                 },
                             )
-                        }
-                        state.roll?.let { value ->
-                            SmallDice(value, selected = true, enabled = false, playerColor = seat.color, onClick = {})
                         }
                     }
                 } else {
@@ -435,24 +447,45 @@ private fun SmallDice(
     value: Int,
     selected: Boolean,
     enabled: Boolean,
+    used: Boolean = false,
     playerColor: LudoColor = LudoColor.RED,
     onClick: () -> Unit,
 ) {
     val (selectedBg, selectedFg) = rollButtonColorsFor(playerColor)
+    val usedBg = lerp(selectedBg, Color(0xFFD8D8D8), 0.65f)
+    val bgColor = when {
+        selected -> selectedBg
+        used -> usedBg
+        else -> Color.White
+    }
+    val pipColor = when {
+        selected -> selectedFg
+        used -> Ink.copy(alpha = 0.45f)
+        else -> Ink
+    }
+    val description = when {
+        selected -> "Dice value $value, selected"
+        used -> "Dice value $value, used"
+        else -> "Dice value $value"
+    }
     Surface(
         modifier = Modifier
             .size(52.dp)
-            .semantics { contentDescription = "Dice value $value${if (selected) ", selected" else ""}" }
+            .semantics { contentDescription = description }
             .testTag("dice_value_$value")
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) selectedBg else Color.White,
-        border = if (selected) null else BorderStroke(1.dp, Ink.copy(.14f)),
-        shadowElevation = if (selected) 4.dp else 2.dp,
+        color = bgColor,
+        border = when {
+            selected -> null
+            used -> BorderStroke(1.dp, selectedBg.copy(alpha = 0.28f))
+            else -> BorderStroke(1.dp, Ink.copy(.14f))
+        },
+        shadowElevation = if (selected) 4.dp else if (used) 0.dp else 2.dp,
     ) {
         DiceFace(
             value = value,
-            pipColor = if (selected) selectedFg else Ink,
+            pipColor = pipColor,
         )
     }
 }

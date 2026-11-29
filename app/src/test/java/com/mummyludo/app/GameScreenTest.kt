@@ -356,6 +356,23 @@ class GameScreenTest {
         compose.onNodeWithTag("chat_bottom_sheet").assertDoesNotExist()
     }
 
+    @Test
+    fun persistentTurnDiceShowUsedAndActiveDiceWithoutExtraText() {
+        val engine = LudoEngine { 5 }
+        val state = engine.newGame(humanSeats).copy(
+            activeSeat = 1,
+            awaitingRoll = true,
+            turnDiceHistory = listOf(6, 1, 3),
+            lastTurnColor = LudoColor.RED,
+        )
+        render(engine, state = { state })
+
+        compose.onNodeWithContentDescription("Dice value 6, used").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Dice value 1, used").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Dice value 3, used").assertIsDisplayed()
+        compose.onNodeWithText("Roll to begin").assertDoesNotExist()
+    }
+
     private fun render(
         engine: LudoEngine,
         state: () -> GameState,

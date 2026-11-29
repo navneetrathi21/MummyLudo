@@ -603,4 +603,76 @@ class LudoEngineTest {
         val nextFromYellow = engine.advance(nextFromGreen)
         assertEquals(1, nextFromYellow.activeSeat) // Green's turn (skips finished Red)
     }
+
+    @Test
+    fun turnDiceHistoryAndResolveTurnDiceDisplayTrackUsedBankedActiveAndTurnHandoff() {
+        val engine = LudoEngine { 6 }
+        val seats = listOf(
+            Seat(LudoColor.RED, PlayerType.HUMAN, "Red"),
+            Seat(LudoColor.GREEN, PlayerType.HUMAN, "Green"),
+        )
+        var state = engine.newGame(seats)
+        assertTrue(resolveTurnDiceDisplay(state).isEmpty())
+
+        // Red rolls 6, then 2
+        state = engine.commitRoll(state, 6)
+        state = engine.commitRoll(state, 2)
+        assertEquals(listOf(6, 2), state.turnDiceHistory)
+        assertEquals(LudoColor.RED, state.lastTurnColor)
+
+        val beforeSelect = resolveTurnDiceDisplay(state)
+        assertEquals(
+            listOf(
+                TurnDieItem(6, TurnDieStatus.BANKED, 0),
+                TurnDieItem(2, TurnDieStatus.BANKED, 1),
+            ),
+            beforeSelect,
+        )
+
+        // Red selects 6 (index 0)
+        state = engine.selectDie(state, 0)
+        assertEquals(
+            listOf(
+                TurnDieItem(6, TurnDieStatus.ACTIVE),
+                TurnDieItem(2, TurnDieStatus.BANKED, 0),
+            ),
+            resolveTurnDiceDisplay(state),
+        )
+
+        // Red moves token out with 6 -> 6 becomes USED, 2 stays BANKED
+        val enterMove = engine.legalMoves(state).first()
+        state = engine.move(state, enterMove).state
+        assertEquals(
+            listOf(
+                TurnDieItem(6, TurnDieStatus.USED),
+                TurnDieItem(2, TurnDieStatus.BANKED, 0),
+            ),
+            resolveTurnDiceDisplay(state),
+        )
+
+        // Red selects 2 and moves -> turn advances to Green, but Red's [6, 2] stays visible as USED
+        state = engine.selectOnlyDie(state)
+        state = engine.move(state, engine.legalMoves(state).first()).state
+        assertEquals(1, state.activeSeat) // Green's turn
+        assertEquals(LudoColor.RED, state.lastTurnColor)
+        assertEquals(
+            listOf(
+                TurnDieItem(6, TurnDieStatus.USED),
+                TurnDieItem(2, TurnDieStatus.USED),
+            ),
+            resolveTurnDiceDisplay(state),
+        )
+
+        // Green rolls 4 -> clears Red's trail and starts Green's trail [4]
+        state = engine.commitRoll(state, 4)
+        assertEquals(listOf(4), state.turnDiceHistory)
+        assertEquals(LudoColor.GREEN, state.lastTurnColor)
+
+        // 3 consecutive sixes drops last 2 sixes from turnDiceHistory too
+        var sixStreakState = engine.newGame(seats)
+        sixStreakState = engine.commitRoll(sixStreakState, 6)
+        sixStreakState = engine.commitRoll(sixStreakState, 6)
+        sixStreakState = engine.commitRoll(sixStreakState, 6)
+        assertTrue(sixStreakState.turnDiceHistory.isEmpty())
+    }
 }

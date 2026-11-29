@@ -58,6 +58,15 @@ object GameStateCodec {
         root.put("message", state.message)
         root.put("completed", state.completed)
 
+        val turnHistoryArray = JSONArray()
+        state.turnDiceHistory.forEach { turnHistoryArray.put(it) }
+        root.put("turnDiceHistory", turnHistoryArray)
+        if (state.lastTurnColor != null) {
+            root.put("lastTurnColor", state.lastTurnColor.name)
+        } else {
+            root.put("lastTurnColor", JSONObject.NULL)
+        }
+
         return root.toString()
     }
 
@@ -121,6 +130,17 @@ object GameStateCodec {
         val message = root.optString("message", "Roll the dice")
         val completed = root.optBoolean("completed", false)
 
+        val turnHistoryArray = root.optJSONArray("turnDiceHistory") ?: JSONArray()
+        val turnDiceHistory = mutableListOf<Int>()
+        for (i in 0 until turnHistoryArray.length()) {
+            val value = turnHistoryArray.getInt(i)
+            require(value in 1..6)
+            turnDiceHistory.add(value)
+        }
+        val lastTurnColor = if (root.has("lastTurnColor") && !root.isNull("lastTurnColor")) {
+            LudoColor.valueOf(root.getString("lastTurnColor"))
+        } else null
+
         GameState(
             seats = seats,
             tokens = tokens,
@@ -135,6 +155,8 @@ object GameStateCodec {
             turn = turn,
             message = message,
             completed = completed,
+            turnDiceHistory = turnDiceHistory,
+            lastTurnColor = lastTurnColor,
         )
     }.getOrNull()
 }

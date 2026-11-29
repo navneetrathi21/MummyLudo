@@ -213,8 +213,8 @@ fun ChatBottomSheet(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f))
             .clickable(onClick = onDismiss)
-            .navigationBarsPadding()
             .imePadding()
+            .padding(top = 16.dp)
             .testTag("chat_bottom_sheet"),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -222,7 +222,7 @@ fun ChatBottomSheet(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(0.78f)
+                .fillMaxHeight(0.85f)
                 .clickable(enabled = false) {}, // Prevent dismiss when tapping inside card
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F4EA)),

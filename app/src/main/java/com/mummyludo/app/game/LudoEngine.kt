@@ -36,7 +36,39 @@ data class GameState(
     val turn: Int = 1,
     val message: String = "Roll the dice",
     val completed: Boolean = false,
+    val turnDiceHistory: List<Int> = emptyList(),
+    val lastTurnColor: LudoColor? = null,
 )
+
+enum class TurnDieStatus { USED, BANKED, ACTIVE }
+data class TurnDieItem(val value: Int, val status: TurnDieStatus, val bankIndex: Int = -1)
+
+fun resolveTurnDiceDisplay(state: GameState): List<TurnDieItem> {
+    val history = state.turnDiceHistory
+    if (history.isEmpty()) {
+        return state.diceBank.mapIndexed { idx, v -> TurnDieItem(v, TurnDieStatus.BANKED, idx) } +
+            listOfNotNull(state.roll?.let { TurnDieItem(it, TurnDieStatus.ACTIVE) })
+    }
+    val remainingBank = state.diceBank.mapIndexed { idx, v -> idx to v }.toMutableList()
+    var activeRoll = state.roll
+    val resolved = arrayOfNulls<TurnDieItem>(history.size)
+    for (i in history.indices.reversed()) {
+        val value = history[i]
+        if (activeRoll != null && value == activeRoll) {
+            resolved[i] = TurnDieItem(value, TurnDieStatus.ACTIVE)
+            activeRoll = null
+        } else {
+            val matchPos = remainingBank.indexOfLast { it.second == value }
+            if (matchPos >= 0) {
+                val (bankIdx, _) = remainingBank.removeAt(matchPos)
+                resolved[i] = TurnDieItem(value, TurnDieStatus.BANKED, bankIdx)
+            } else {
+                resolved[i] = TurnDieItem(value, TurnDieStatus.USED)
+            }
+        }
+    }
+    return resolved.filterNotNull()
+}
 
 data class MoveResult(
     val state: GameState,
@@ -76,6 +108,8 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
         check(state.roll == null && state.awaitingRoll && !state.completed)
         val value = forced ?: generateRoll()
         require(value in 1..6)
+        val currentColor = state.seats[state.activeSeat].color
+        val baseHistory = if (state.lastTurnColor != currentColor) emptyList() else state.turnDiceHistory
         // A six continuation is taken before any queued arrow/capture credits.
         // Otherwise this roll consumes one queued credit at commit time.
         val consumesBonus = state.pendingBonus > 0 && state.consecutiveSixes == 0
@@ -88,6 +122,8 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
                 consecutiveSixes = 0,
                 pendingBonus = remainingBonus,
                 diceBank = state.diceBank.dropLast(2),
+                turnDiceHistory = baseHistory.dropLast(2),
+                lastTurnColor = currentColor,
                 awaitingRoll = true,
                 message = "Three sixes cancelled · roll again",
             )
@@ -95,6 +131,8 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
         val bank = state.diceBank + value
         return state.copy(
             diceBank = bank,
+            turnDiceHistory = baseHistory + value,
+            lastTurnColor = currentColor,
             pendingBonus = remainingBonus,
             consecutiveSixes = streak,
             awaitingRoll = value == 6 || remainingBonus > 0,

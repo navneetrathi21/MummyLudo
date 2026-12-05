@@ -675,4 +675,45 @@ class LudoEngineTest {
         sixStreakState = engine.commitRoll(sixStreakState, 6)
         assertTrue(sixStreakState.turnDiceHistory.isEmpty())
     }
+
+    @Test
+    fun doubledTokenOnlyKillsAndGetsKilledByDoubledToken() {
+        val engine = LudoEngine()
+        // Red progress 12 and Yellow progress 38 map to the same global track cell.
+        val tokens = listOf(
+            Token(LudoColor.RED, 0, 11), Token(LudoColor.RED, 1, 11),
+            Token(LudoColor.RED, 2), Token(LudoColor.RED, 3),
+            Token(LudoColor.YELLOW, 0, 38), Token(LudoColor.YELLOW, 1),
+            Token(LudoColor.YELLOW, 2), Token(LudoColor.YELLOW, 3),
+        )
+        // 1. Doubled Red (R0:R1) lands on single Yellow (Y0) -> NO capture
+        val doubleVsSingle = engine.newGame(listOf(red, yellow)).copy(tokens = tokens, pairs = setOf("R0:R1"))
+        val selected = engine.selectDie(engine.commitRoll(doubleVsSingle, 2), 0)
+        val result = engine.move(selected, engine.legalMoves(selected).single())
+        assertEquals(0, result.captured)
+        assertEquals(38, result.state.tokens.first { it.id == "Y0" }.progress)
+
+        // 2. Single Red (attackingCount = 1) lands on doubled Yellow (Y0:Y1) -> NO capture
+        val doubledYellowTokens = listOf(
+            Token(LudoColor.YELLOW, 0, 38), Token(LudoColor.YELLOW, 1, 38),
+        )
+        val singleCaptures = engine.capturedAt(
+            attacker = LudoColor.RED,
+            destination = 12,
+            attackingCount = 1,
+            tokens = doubledYellowTokens,
+            pairs = setOf("Y0:Y1"),
+        )
+        assertTrue(singleCaptures.isEmpty())
+
+        // 3. Doubled Red (attackingCount = 2) lands on doubled Yellow (Y0:Y1) -> captures both
+        val doubleCaptures = engine.capturedAt(
+            attacker = LudoColor.RED,
+            destination = 12,
+            attackingCount = 2,
+            tokens = doubledYellowTokens,
+            pairs = setOf("Y0:Y1"),
+        )
+        assertEquals(setOf("Y0", "Y1"), doubleCaptures)
+    }
 }

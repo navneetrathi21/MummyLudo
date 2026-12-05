@@ -308,14 +308,12 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
         val paired = opponents.filter { token -> pairSets.any { token.id in it } }
         val singles = opponents.filter { token -> token !in paired }
         return when (attackingCount) {
-            1 -> if (opponents.size == 1) setOf(opponents.first().id)
-                else if (opponents.size == 3 && singles.isNotEmpty()) setOf(singles.first().id)
+            1 -> if ((opponents.size == 1 || opponents.size == 3) && singles.isNotEmpty()) setOf(singles.first().id)
                 else emptySet()
             2 -> when {
-                opponents.size >= 4 -> opponents.take(4).map(Token::id).toSet()
-                opponents.size == 3 && paired.size >= 2 -> paired.take(2).map(Token::id).toSet()
-                opponents.size >= 2 -> opponents.take(2).map(Token::id).toSet()
-                else -> opponents.map(Token::id).toSet()
+                paired.size >= 4 -> paired.take(4).map(Token::id).toSet()
+                paired.size >= 2 -> paired.take(2).map(Token::id).toSet()
+                else -> emptySet()
             }
             else -> emptySet()
         }

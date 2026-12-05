@@ -66,6 +66,8 @@ object GameStateCodec {
         } else {
             root.put("lastTurnColor", JSONObject.NULL)
         }
+        root.put("pendingArrowBonus", state.pendingArrowBonus)
+        root.put("arrowDiceCount", state.arrowDiceCount)
 
         return root.toString()
     }
@@ -140,6 +142,8 @@ object GameStateCodec {
         val lastTurnColor = if (root.has("lastTurnColor") && !root.isNull("lastTurnColor")) {
             LudoColor.valueOf(root.getString("lastTurnColor"))
         } else null
+        val pendingArrowBonus = root.optBoolean("pendingArrowBonus", false)
+        val arrowDiceCount = root.optInt("arrowDiceCount", 0)
 
         GameState(
             seats = seats,
@@ -157,6 +161,8 @@ object GameStateCodec {
             completed = completed,
             turnDiceHistory = turnDiceHistory,
             lastTurnColor = lastTurnColor,
+            pendingArrowBonus = pendingArrowBonus,
+            arrowDiceCount = arrowDiceCount,
         )
     }.getOrNull()
 }

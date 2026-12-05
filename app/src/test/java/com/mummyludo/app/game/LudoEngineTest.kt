@@ -716,4 +716,64 @@ class LudoEngineTest {
         )
         assertEquals(setOf("Y0", "Y1"), doubleCaptures)
     }
+
+    @Test
+    fun arrowBonusRollIsEntirelyUnusableIfAnyDieInRollCannotMove() {
+        val engine = LudoEngine()
+        // R0 at 42 (+6 lands on arrow 48 -> jumps to 52, 5 steps from FINISHED).
+        // R1 at 56 (1 step from FINISHED); R2, R3 are FINISHED.
+        val tokens = listOf(
+            Token(LudoColor.RED, 0, 42),
+            Token(LudoColor.RED, 1, 56),
+            Token(LudoColor.RED, 2, FINISHED),
+            Token(LudoColor.RED, 3, FINISHED),
+        ) + List(4) { Token(LudoColor.YELLOW, it) }
+
+        var state = engine.newGame(listOf(red, yellow)).copy(tokens = tokens)
+        state = engine.commitRoll(state, 6)
+        state = engine.commitRoll(state, 2)
+        // Use 6 to take arrow -> lands at 52, leaving 2 in bank and 1 arrow bonus.
+        state = engine.selectDie(state, 0)
+        state = engine.move(state, engine.legalMoves(state).single()).state
+        assertTrue(state.pendingArrowBonus)
+        assertEquals(listOf(2), state.diceBank)
+
+        // Arrow bonus rolls 6 and 5: 5 is movable (52->57), but 6 is NOT (52+6>57).
+        // Since 6 OR 5 cannot move, BOTH 6 and 5 are unusable -> only 2 remains!
+        state = engine.commitRoll(state, 6)
+        state = engine.commitRoll(state, 5)
+        assertEquals(listOf(2), state.diceBank)
+        assertFalse(state.awaitingRoll)
+        assertEquals("Arrow roll unusable", state.message)
+        assertEquals(listOf(6, 2, 6, 5), state.turnDiceHistory)
+
+        // Case 2: If no prior bank dice exist and arrow roll is unusable, turn advances cleanly.
+        val noBankState = engine.newGame(listOf(red, yellow)).copy(
+            tokens = listOf(
+                Token(LudoColor.RED, 0, 52),
+                Token(LudoColor.RED, 1, 56),
+                Token(LudoColor.RED, 2, FINISHED),
+                Token(LudoColor.RED, 3, FINISHED),
+            ) + List(4) { Token(LudoColor.YELLOW, it) },
+            pendingBonus = 1,
+            pendingArrowBonus = true,
+            awaitingRoll = true,
+        )
+        val afterBadArrow = engine.commitRoll(engine.commitRoll(noBankState, 6), 5)
+        assertEquals(1, afterBadArrow.activeSeat) // Advanced to Yellow
+        assertTrue(afterBadArrow.diceBank.isEmpty())
+
+        // Case 3: If BOTH 6 and 5 CAN be moved (e.g. R0 at 45 -> 45+6(+1)=52, 52+5=57), both are kept!
+        val playableState = noBankState.copy(
+            tokens = listOf(
+                Token(LudoColor.RED, 0, 45),
+                Token(LudoColor.RED, 1, FINISHED),
+                Token(LudoColor.RED, 2, FINISHED),
+                Token(LudoColor.RED, 3, FINISHED),
+            ) + List(4) { Token(LudoColor.YELLOW, it) },
+        )
+        val afterGoodArrow = engine.commitRoll(engine.commitRoll(playableState, 6), 5)
+        assertEquals(0, afterGoodArrow.activeSeat)
+        assertEquals(listOf(6, 5), afterGoodArrow.diceBank)
+    }
 }

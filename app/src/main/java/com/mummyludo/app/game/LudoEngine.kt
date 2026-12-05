@@ -38,6 +38,8 @@ data class GameState(
     val completed: Boolean = false,
     val turnDiceHistory: List<Int> = emptyList(),
     val lastTurnColor: LudoColor? = null,
+    val pendingArrowBonus: Boolean = false,
+    val arrowDiceCount: Int = 0,
 )
 
 enum class TurnDieStatus { USED, BANKED, ACTIVE }
@@ -114,6 +116,8 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
         // Otherwise this roll consumes one queued credit at commit time.
         val consumesBonus = state.pendingBonus > 0 && state.consecutiveSixes == 0
         val remainingBonus = state.pendingBonus - if (consumesBonus) 1 else 0
+        val isArrowRoll = (consumesBonus && state.pendingArrowBonus) || state.arrowDiceCount > 0
+        val nextPendingArrowBonus = if (consumesBonus) false else state.pendingArrowBonus
         val streak = if (value == 6) state.consecutiveSixes + 1 else 0
         if (streak == 3) {
             // The three consecutive sixes are void, but the participant keeps
@@ -121,6 +125,8 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
             return state.copy(
                 consecutiveSixes = 0,
                 pendingBonus = remainingBonus,
+                pendingArrowBonus = nextPendingArrowBonus,
+                arrowDiceCount = maxOf(0, state.arrowDiceCount - 2),
                 diceBank = state.diceBank.dropLast(2),
                 turnDiceHistory = baseHistory.dropLast(2),
                 lastTurnColor = currentColor,
@@ -129,19 +135,52 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
             )
         }
         val bank = state.diceBank + value
-        return state.copy(
+        val nextArrowDiceCount = if (isArrowRoll) state.arrowDiceCount + 1 else 0
+        val nextAwaitingRoll = value == 6 || remainingBonus > 0
+        val nextState = state.copy(
             diceBank = bank,
             turnDiceHistory = baseHistory + value,
             lastTurnColor = currentColor,
             pendingBonus = remainingBonus,
+            pendingArrowBonus = nextPendingArrowBonus,
+            arrowDiceCount = if (nextAwaitingRoll) nextArrowDiceCount else 0,
             consecutiveSixes = streak,
-            awaitingRoll = value == 6 || remainingBonus > 0,
+            awaitingRoll = nextAwaitingRoll,
             message = when {
                 value == 6 -> "Six rolled · roll again"
                 remainingBonus > 0 -> "Bonus roll"
                 else -> "Choose a dice value"
             },
         )
+        if (!nextAwaitingRoll && nextArrowDiceCount > 0) {
+            val arrowDice = bank.takeLast(nextArrowDiceCount)
+            if (!canPlayAllDice(nextState, arrowDice)) {
+                val trimmedBank = bank.dropLast(nextArrowDiceCount)
+                return if (trimmedBank.isEmpty()) {
+                    advance(nextState.copy(diceBank = emptyList(), awaitingRoll = false, message = "Arrow roll unusable"))
+                } else {
+                    nextState.copy(diceBank = trimmedBank, awaitingRoll = false, message = "Arrow roll unusable")
+                }
+            }
+        }
+        return nextState
+    }
+
+    private fun canPlayAllDice(state: GameState, diceToPlay: List<Int>): Boolean {
+        if (diceToPlay.isEmpty() || state.completed) return true
+        for (i in diceToPlay.indices) {
+            val die = diceToPlay[i]
+            val withDie = state.copy(roll = die, awaitingRoll = false)
+            val moves = legalMoves(withDie)
+            if (moves.isEmpty()) continue
+            if (diceToPlay.size == 1) return true
+            val remaining = diceToPlay.toMutableList().apply { removeAt(i) }
+            for (m in moves) {
+                val afterMove = move(withDie.copy(diceBank = remaining, pendingBonus = 0), m).state
+                if (afterMove.completed || canPlayAllDice(afterMove, remaining)) return true
+            }
+        }
+        return false
     }
 
     fun selectDie(state: GameState, bankIndex: Int): GameState {
@@ -235,6 +274,7 @@ open class LudoEngine(private val dice: () -> Int = { Random.nextInt(1, 7) }) {
                 (if (arrow) 1 else 0) +
                 (if (capturedIds.isNotEmpty()) 1 else 0) +
                 (if (destination == FINISHED) 1 else 0),
+            pendingArrowBonus = state.pendingArrowBonus || arrow,
             message = buildString {
                 append(color.label)
                 if (capturedIds.isNotEmpty()) append(" captured ${capturedIds.size}")
